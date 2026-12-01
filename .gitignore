@@ -1,0 +1,5 @@
+bastion_memory.json
+.env
+.venv/
+__pycache__/
+*.pyc
