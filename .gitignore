@@ -3,3 +3,4 @@ bastion_memory.json
 .venv/
 __pycache__/
 *.pyc
+bastion_experiences.json
