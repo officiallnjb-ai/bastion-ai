@@ -1,8 +1,7 @@
-
 """
 BASTION AI
 Adaptive Decision Intelligence
-Phase 3.3
+Phase 3.3 / AI Integration Phase 6.4
 """
 
 from bastion_evaluator import DecisionEvaluator
@@ -10,17 +9,25 @@ from bastion_learning import AdaptiveMemory
 
 
 class DecisionIntelligence:
+    VERSION = "0.2.0"
 
-    VERSION = "0.1.0"
-
-    def __init__(self, evaluator=None, memory=None):
+    def __init__(
+        self,
+        evaluator=None,
+        memory=None,
+        ai_provider=None
+    ):
         self.evaluator = evaluator or DecisionEvaluator()
         self.memory = memory or AdaptiveMemory()
+        self.ai_provider = ai_provider
 
     def decide(self, category, objective, options):
         """
-        Evaluate alternatives using the existing evaluator
-        and provide relevant historical experience as context.
+        Evaluate alternatives using deterministic scoring,
+        historical experience, and optional AI reasoning.
+
+        AI reasoning is supplemental and cannot authorize execution
+        or modify deterministic evaluation results.
         """
 
         if not isinstance(category, str) or not category.strip():
@@ -29,17 +36,15 @@ class DecisionIntelligence:
         if not isinstance(objective, str) or not objective.strip():
             raise ValueError("Objective must be a non-empty string.")
 
-        # Retrieve relevant historical experiences.
         experiences = self.memory.retrieve_relevant_experiences(
             category=category,
             objective=objective,
             limit=5
         )
 
-        # Preserve the existing weighted evaluation.
+        # Deterministic evaluation remains the source of scores.
         result = self.evaluator.compare(options)
 
-        # Summarize the historical outcomes in this category.
         outcome_summary = self.memory.summarize_outcomes(category)
 
         unsuccessful = [
@@ -47,7 +52,7 @@ class DecisionIntelligence:
             if experience.get("outcome") == "unsuccessful"
         ]
 
-        result["historical_context"] = {
+        historical_context = {
             "memory_used": bool(experiences),
             "relevant_experience_count": len(experiences),
             "category_outcome_summary": outcome_summary,
@@ -62,6 +67,8 @@ class DecisionIntelligence:
             ]
         }
 
+        result["historical_context"] = historical_context
+
         result["intelligence_version"] = self.VERSION
 
         result["decision_note"] = (
@@ -70,5 +77,20 @@ class DecisionIntelligence:
             "or authorize execution."
         )
 
-        return result
+        # AI reasoning is optional and remains separate
+        # from the deterministic evaluation.
+        if self.ai_provider is not None:
+            ai_reasoning = self.ai_provider.generate_reasoning(
+                objective=objective,
+                category=category,
+                options=options,
+                evaluation=result,
+                historical_context=historical_context
+            )
 
+            result["ai_reasoning"] = ai_reasoning
+
+        # Explicitly preserve the security boundary.
+        result["execution_authorized"] = False
+
+        return result
