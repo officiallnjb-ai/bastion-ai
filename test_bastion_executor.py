@@ -292,5 +292,50 @@ class TestControlledExecutor(unittest.TestCase):
         self.assertTrue(self.executor.verify_audit_log())
 
 
+    def test_recovery_advice_for_existing_file(self):
+        advice = self.executor.get_recovery_advice(
+            FileExistsError("File already exists.")
+        )
+        self.assertEqual(advice["failure_type"], "file_exists")
+        self.assertFalse(advice["retry_allowed"])
+        self.assertTrue(advice["requires_human_review"])
+
+    def test_recovery_advice_for_permission_error(self):
+        advice = self.executor.get_recovery_advice(
+            PermissionError("Access denied.")
+        )
+        self.assertEqual(advice["failure_type"], "permission_denied")
+        self.assertFalse(advice["retry_allowed"])
+
+    def test_recovery_advice_for_verification_mismatch(self):
+        advice = self.executor.get_recovery_advice(
+            RuntimeError("Verification mismatch detected.")
+        )
+        self.assertEqual(
+            advice["failure_type"], "verification_mismatch"
+        )
+        self.assertFalse(advice["retry_allowed"])
+
+    def test_recovery_advice_for_storage_error(self):
+        import errno
+        error = OSError(errno.ENOSPC, "No space left on device")
+        advice = self.executor.get_recovery_advice(error)
+        self.assertEqual(advice["failure_type"], "storage_error")
+        self.assertFalse(advice["retry_allowed"])
+
+    def test_recovery_advice_does_not_create_approval_tokens(self):
+        before = self.executor.approval_tokens.copy()
+        self.executor.get_recovery_advice(
+            RuntimeError("Unknown failure.")
+        )
+        self.assertEqual(self.executor.approval_tokens, before)
+
+    def test_recovery_advice_for_unknown_failure(self):
+        advice = self.executor.get_recovery_advice(
+            RuntimeError("Unexpected condition.")
+        )
+        self.assertEqual(advice["failure_type"], "unknown_failure")
+        self.assertTrue(advice["requires_human_review"])
+
 if __name__ == "__main__":
     unittest.main()

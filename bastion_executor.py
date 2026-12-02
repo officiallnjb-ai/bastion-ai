@@ -5,6 +5,7 @@ Controlled Tool Execution Engine
 Phase 4.2
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -418,6 +419,67 @@ class ControlledExecutor:
                 "status": "executed",
                 "files": result
             }
+
+    def get_recovery_advice(self, error):
+        """Recommend safe recovery steps without retrying execution."""
+
+        message = str(error).lower()
+
+        if isinstance(error, FileExistsError):
+            failure_type = "file_exists"
+            recommendation = (
+                "Inspect the existing file. If replacement is intended, "
+                "submit a new operation and obtain fresh human approval."
+            )
+
+        elif isinstance(error, FileNotFoundError):
+            failure_type = "file_not_found"
+            recommendation = (
+                "Check the requested path and confirm that the file exists "
+                "inside the workspace before requesting another operation."
+            )
+
+        elif isinstance(error, PermissionError):
+            failure_type = "permission_denied"
+            recommendation = (
+                "Check workspace permissions and access restrictions. "
+                "Do not bypass the permission controls."
+            )
+
+        elif isinstance(error, OSError) and error.errno == errno.ENOSPC:
+            failure_type = "storage_error"
+            recommendation = (
+                "Check available storage and resolve the storage problem "
+                "before requesting a fresh approved operation."
+            )
+
+        elif "verification" in message or "corrupted" in message:
+            failure_type = "verification_mismatch"
+            recommendation = (
+                "Inspect the target file and audit history. Do not retry "
+                "until a human has reviewed the failed operation."
+            )
+
+        elif isinstance(error, OSError):
+            failure_type = "system_error"
+            recommendation = (
+                "Inspect the operating-system error and workspace state "
+                "before requesting another approved operation."
+            )
+
+        else:
+            failure_type = "unknown_failure"
+            recommendation = (
+                "Preserve the audit history and request human review "
+                "before attempting another operation."
+            )
+
+        return {
+            "failure_type": failure_type,
+            "retry_allowed": False,
+            "requires_human_review": True,
+            "recommendation": recommendation
+        }
 
     def get_audit_log(self):
         return self.audit_log.copy()
