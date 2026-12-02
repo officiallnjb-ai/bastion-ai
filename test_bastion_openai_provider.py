@@ -15,6 +15,13 @@ class TestOpenAIProvider(unittest.TestCase):
             model="test-model"
         )
 
+        self.valid_result = {
+            "summary": "Improve existing security.",
+            "reasoning": "It has the strongest supplied score.",
+            "considerations": ["Review implementation costs."],
+            "limitations": ["Scores were not independently verified."]
+        }
+
     def mock_response(self, result):
         body = {
             "output": [
@@ -50,14 +57,9 @@ class TestOpenAIProvider(unittest.TestCase):
 
     @patch("bastion_openai_provider.urlopen")
     def test_successful_responses_api_request(self, mock_urlopen):
-        expected = {
-            "summary": "Improve existing security.",
-            "reasoning": "It has the strongest supplied score.",
-            "considerations": ["Review implementation costs."],
-            "limitations": ["Scores were not independently verified."]
-        }
-
-        mock_urlopen.return_value = self.mock_response(expected)
+        mock_urlopen.return_value = self.mock_response(
+            self.valid_result
+        )
 
         result = self.provider.generate_reasoning(
             objective="Improve computer security",
@@ -67,7 +69,7 @@ class TestOpenAIProvider(unittest.TestCase):
             historical_context={}
         )
 
-        self.assertEqual(result, expected)
+        self.assertEqual(result, self.valid_result)
         mock_urlopen.assert_called_once()
 
         request = mock_urlopen.call_args[0][0]
@@ -88,15 +90,149 @@ class TestOpenAIProvider(unittest.TestCase):
             {"unexpected": "shape"}
         )
 
-        result = self.provider.generate_reasoning(
-            objective="Improve security",
-            category="cybersecurity",
-            options=[],
-            evaluation={},
-            historical_context={}
+        with self.assertRaises(AIProviderError):
+            self.provider.generate_reasoning(
+                objective="Improve security",
+                category="cybersecurity",
+                options=[],
+                evaluation={},
+                historical_context={}
+            )
+
+    def test_rejects_missing_fields(self):
+        result = dict(self.valid_result)
+        del result["limitations"]
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_unexpected_fields(self):
+        result = dict(self.valid_result)
+        result["execution_authorized"] = True
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_non_object_result(self):
+        for result in ([], "text", None, 123):
+            with self.subTest(result=result):
+                with self.assertRaises(AIProviderError):
+                    self.provider.validate_reasoning_result(result)
+
+    def test_rejects_empty_summary(self):
+        result = dict(self.valid_result)
+        result["summary"] = "  "
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_wrong_reasoning_type(self):
+        result = dict(self.valid_result)
+        result["reasoning"] = ["not", "a", "string"]
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_non_list_considerations(self):
+        result = dict(self.valid_result)
+        result["considerations"] = "not a list"
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_invalid_list_items(self):
+        result = dict(self.valid_result)
+        result["considerations"] = ["valid", "", 42]
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_too_many_list_items(self):
+        result = dict(self.valid_result)
+        result["considerations"] = ["item"] * 9
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_oversized_summary(self):
+        result = dict(self.valid_result)
+        result["summary"] = "x" * 1001
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_oversized_list_item(self):
+        result = dict(self.valid_result)
+        result["limitations"] = ["x" * 501]
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_rejects_oversized_total_content(self):
+        result = {
+            "summary": "s" * 1000,
+            "reasoning": "r" * 4000,
+            "considerations": ["c" * 500] * 8,
+            "limitations": ["l" * 500] * 8
+        }
+
+        with self.assertRaises(AIProviderError):
+            self.provider.validate_reasoning_result(result)
+
+    def test_valid_empty_lists_are_accepted(self):
+        result = dict(self.valid_result)
+        result["considerations"] = []
+        result["limitations"] = []
+
+        self.assertEqual(
+            self.provider.validate_reasoning_result(result),
+            result
         )
 
-        self.assertEqual(result, {"unexpected": "shape"})
+    @patch("bastion_openai_provider.urlopen")
+    def test_oversized_model_response_is_rejected(self, mock_urlopen):
+        oversized = {
+            "output": [
+                {
+                    "type": "message",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": "x" * (
+                                self.provider.MAX_RESPONSE_CHARS + 1
+                            )
+                        }
+                    ]
+                }
+            ]
+        }
+        mock_urlopen.return_value = io.BytesIO(
+            json.dumps(oversized).encode("utf-8")
+        )
+
+        with self.assertRaises(AIProviderError):
+            self.provider.generate_reasoning(
+                objective="Improve security",
+                category="cybersecurity",
+                options=[],
+                evaluation={},
+                historical_context={}
+            )
+
+    @patch("bastion_openai_provider.urlopen")
+    def test_malformed_api_structure_is_rejected(self, mock_urlopen):
+        mock_urlopen.return_value = io.BytesIO(
+            json.dumps({"output": "unexpected"}).encode("utf-8")
+        )
+
+        with self.assertRaises(AIProviderError):
+            self.provider.generate_reasoning(
+                objective="Improve security",
+                category="cybersecurity",
+                options=[],
+                evaluation={},
+                historical_context={}
+            )
 
     @patch("bastion_openai_provider.urlopen")
     def test_connection_failure_is_safe(self, mock_urlopen):

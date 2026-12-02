@@ -1,9 +1,3 @@
-"""
-BASTION AI
-OpenAI Responses API provider
-Phase 6.2
-"""
-
 import json
 import os
 from urllib.request import Request, urlopen
@@ -16,18 +10,105 @@ class OpenAIProvider(AIProvider):
     PROVIDER_NAME = "openai"
     API_URL = "https://api.openai.com/v1/responses"
 
+    MAX_RESPONSE_CHARS = 12000
+    MAX_SUMMARY_CHARS = 1000
+    MAX_REASONING_CHARS = 4000
+    MAX_LIST_ITEMS = 8
+    MAX_ITEM_CHARS = 500
+    MAX_TOTAL_CONTENT_CHARS = 9000
+
+    REQUIRED_FIELDS = {
+        "summary",
+        "reasoning",
+        "considerations",
+        "limitations"
+    }
+
     def __init__(self, api_key=None, model=None, timeout=30):
-        self.api_key = (
-            api_key or os.getenv("OPENAI_API_KEY")
-        )
+        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         selected_model = (
             model
             or os.getenv("BASTION_OPENAI_MODEL")
             or "gpt-4.1-mini"
         )
-
         super().__init__(model=selected_model)
         self.timeout = timeout
+
+    @classmethod
+    def validate_reasoning_result(cls, result):
+        if not isinstance(result, dict):
+            raise AIProviderError(
+                "AI reasoning must be a JSON object."
+            )
+
+        if set(result.keys()) != cls.REQUIRED_FIELDS:
+            raise AIProviderError(
+                "AI reasoning contains missing or unexpected fields."
+            )
+
+        summary = result["summary"]
+        reasoning = result["reasoning"]
+        considerations = result["considerations"]
+        limitations = result["limitations"]
+
+        if not isinstance(summary, str) or not summary.strip():
+            raise AIProviderError(
+                "AI reasoning summary must be a non-empty string."
+            )
+
+        if len(summary) > cls.MAX_SUMMARY_CHARS:
+            raise AIProviderError(
+                "AI reasoning summary exceeds the size limit."
+            )
+
+        if not isinstance(reasoning, str) or not reasoning.strip():
+            raise AIProviderError(
+                "AI reasoning explanation must be a non-empty string."
+            )
+
+        if len(reasoning) > cls.MAX_REASONING_CHARS:
+            raise AIProviderError(
+                "AI reasoning explanation exceeds the size limit."
+            )
+
+        for field_name, items in (
+            ("considerations", considerations),
+            ("limitations", limitations)
+        ):
+            if not isinstance(items, list):
+                raise AIProviderError(
+                    field_name + " must be a list of strings."
+                )
+
+            if len(items) > cls.MAX_LIST_ITEMS:
+                raise AIProviderError(
+                    field_name + " contains too many items."
+                )
+
+            for item in items:
+                if not isinstance(item, str) or not item.strip():
+                    raise AIProviderError(
+                        field_name + " must contain non-empty strings."
+                    )
+
+                if len(item) > cls.MAX_ITEM_CHARS:
+                    raise AIProviderError(
+                        field_name + " contains an oversized item."
+                    )
+
+        total_chars = (
+            len(summary)
+            + len(reasoning)
+            + sum(len(item) for item in considerations)
+            + sum(len(item) for item in limitations)
+        )
+
+        if total_chars > cls.MAX_TOTAL_CONTENT_CHARS:
+            raise AIProviderError(
+                "AI reasoning exceeds the total content limit."
+            )
+
+        return result
 
     def generate_reasoning(
         self,
@@ -98,8 +179,7 @@ class OpenAIProvider(AIProvider):
 
         except HTTPError as error:
             raise AIProviderError(
-                "OpenAI API returned HTTP status "
-                + str(error.code)
+                "OpenAI API returned HTTP status " + str(error.code)
             ) from None
 
         except (URLError, TimeoutError, OSError):
@@ -112,31 +192,55 @@ class OpenAIProvider(AIProvider):
                 "OpenAI returned an invalid API response."
             ) from None
 
+        if not isinstance(response_data, dict):
+            raise AIProviderError(
+                "OpenAI returned an unexpected API response structure."
+            )
+
+        output = response_data.get("output")
+        if not isinstance(output, list):
+            raise AIProviderError(
+                "OpenAI returned an unexpected output structure."
+            )
+
         output_text = []
 
-        for item in response_data.get("output", []):
+        for item in output:
+            if not isinstance(item, dict):
+                continue
+
             if item.get("type") != "message":
                 continue
 
-            for content in item.get("content", []):
-                if content.get("type") == "output_text":
-                    output_text.append(content.get("text", ""))
+            content_items = item.get("content", [])
+            if not isinstance(content_items, list):
+                continue
+
+            for content in content_items:
+                if (
+                    isinstance(content, dict)
+                    and content.get("type") == "output_text"
+                    and isinstance(content.get("text"), str)
+                ):
+                    output_text.append(content["text"])
 
         if not output_text:
             raise AIProviderError(
                 "OpenAI returned no usable reasoning."
             )
 
+        combined_text = "".join(output_text)
+
+        if len(combined_text) > self.MAX_RESPONSE_CHARS:
+            raise AIProviderError(
+                "AI response exceeds the maximum permitted size."
+            )
+
         try:
-            result = json.loads("".join(output_text))
+            result = json.loads(combined_text)
         except json.JSONDecodeError:
             raise AIProviderError(
                 "AI reasoning was not valid JSON."
             ) from None
 
-        if not isinstance(result, dict):
-            raise AIProviderError(
-                "AI reasoning must be a JSON object."
-            )
-
-        return result
+        return self.validate_reasoning_result(result)
