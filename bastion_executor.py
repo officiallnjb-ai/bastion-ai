@@ -222,15 +222,43 @@ class ControlledExecutor:
                 with target.open("w", encoding="utf-8") as file:
                     file.write(content)
 
-            self.record_audit(
-                tool, filename, "executed",
-                "Approved operation completed."
-            )
+            try:
+                actual_content = target.read_text(encoding="utf-8")
 
-            return {
-                "success": True,
-                "status": "executed"
-            }
+                if actual_content != content:
+                    self.record_audit(
+                        tool, filename, "failed",
+                        "Written content did not match intended content."
+                    )
+                    return {
+                        "success": False,
+                        "status": "failed"
+                    }
+
+                self.record_audit(
+                    tool, filename, "executed",
+                    "Approved operation completed."
+                )
+
+                self.record_audit(
+                    tool, filename, "verified",
+                    "Written content independently verified."
+                )
+
+                return {
+                    "success": True,
+                    "status": "verified"
+                }
+
+            except Exception as error:
+                self.record_audit(
+                    tool, filename, "failed",
+                    str(error)
+                )
+                return {
+                    "success": False,
+                    "status": "failed"
+                }
 
         if tool == "read_file":
             if not target.is_file():

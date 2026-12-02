@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from bastion_executor import ControlledExecutor
@@ -48,6 +49,43 @@ class TestControlledExecutor(unittest.TestCase):
         )
         self.assertTrue(result["success"])
         self.assertTrue((self.workspace / "test.txt").exists())
+
+    def test_successful_write_returns_verified_status(self):
+        token = self.get_token("create_file", "verified.txt", "BASTION verified")
+
+        result = self.executor.execute(
+            "create_file",
+            "verified.txt",
+            content="BASTION verified",
+            approval_token=token
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["status"], "verified")
+
+        actual = (self.workspace / "verified.txt").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(actual, "BASTION verified")
+
+    def test_verification_mismatch_records_failure(self):
+        token = self.get_token(
+            "create_file", "mismatch.txt", "Expected content"
+        )
+
+        with patch.object(Path, "read_text", return_value="Corrupted content"):
+            result = self.executor.execute(
+                "create_file",
+                "mismatch.txt",
+                content="Expected content",
+                approval_token=token
+            )
+
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status"], "failed")
+
+        audit = self.executor.get_audit_log()
+        self.assertEqual(audit[-1]["status"], "failed")
 
     def test_token_cannot_be_reused(self):
         token = self.get_token("create_file", "test.txt", "Hello")
@@ -130,10 +168,11 @@ class TestControlledExecutor(unittest.TestCase):
         )
 
         audit = self.executor.get_audit_log()
-        self.assertEqual(len(audit), 3)
+        self.assertEqual(len(audit), 4)
         self.assertEqual(audit[0]["status"], "pending_approval")
         self.assertEqual(audit[1]["status"], "approved")
         self.assertEqual(audit[2]["status"], "executed")
+        self.assertEqual(audit[3]["status"], "verified")
 
 
 if __name__ == "__main__":
