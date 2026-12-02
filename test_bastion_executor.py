@@ -37,6 +37,33 @@ class TestControlledExecutor(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.executor.execute("read_file", "../outside.txt")
 
+    def test_blocks_file_symlink(self):
+        outside = self.workspace.parent / "outside.txt"
+        outside.write_text("outside", encoding="utf-8")
+        link = self.workspace / "linked.txt"
+
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("File symlinks are unavailable.")
+
+        with self.assertRaises(PermissionError):
+            self.executor.validate_path("linked.txt")
+
+    def test_blocks_directory_symlink(self):
+        outside = self.workspace.parent / "outside_dir"
+        outside.mkdir()
+        (outside / "secret.txt").write_text("secret", encoding="utf-8")
+        link = self.workspace / "linked_dir"
+
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable.")
+
+        with self.assertRaises(PermissionError):
+            self.executor.validate_path("linked_dir/secret.txt")
+
     def test_requires_approval(self):
         result = self.executor.execute(
             "create_file", "test.txt", content="Hello"

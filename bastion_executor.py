@@ -62,7 +62,17 @@ class ControlledExecutor:
         if requested.is_absolute() or ".." in requested.parts:
             raise PermissionError("Unsafe path is not permitted.")
 
-        target = (self.workspace / requested).resolve()
+        candidate = self.workspace
+
+        for part in requested.parts:
+            candidate = candidate / part
+
+            if candidate.is_symlink():
+                raise PermissionError(
+                    "Symbolic links are not permitted in workspace paths."
+                )
+
+        target = candidate.resolve()
 
         if not target.is_relative_to(self.workspace):
             raise PermissionError("Access outside workspace is blocked.")
