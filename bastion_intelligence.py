@@ -4,8 +4,11 @@ Adaptive Decision Intelligence
 Phase 3.3 / AI Integration Phase 6.4
 """
 
+import copy
+
 from bastion_evaluator import DecisionEvaluator
 from bastion_learning import AdaptiveMemory
+from bastion_ai_provider import AIProviderError, validate_reasoning_result
 
 
 class DecisionIntelligence:
@@ -80,15 +83,24 @@ class DecisionIntelligence:
         # AI reasoning is optional and remains separate
         # from the deterministic evaluation.
         if self.ai_provider is not None:
-            ai_reasoning = self.ai_provider.generate_reasoning(
-                objective=objective,
-                category=category,
-                options=options,
-                evaluation=result,
-                historical_context=historical_context
-            )
-
-            result["ai_reasoning"] = ai_reasoning
+            try:
+                candidate = self.ai_provider.generate_reasoning(
+                    objective=objective,
+                    category=category,
+                    options=copy.deepcopy(options),
+                    evaluation=copy.deepcopy(result),
+                    historical_context=copy.deepcopy(historical_context)
+                )
+                result["ai_reasoning"] = validate_reasoning_result(candidate)
+                result["ai_reasoning_status"] = "success"
+            except AIProviderError as error:
+                result["ai_reasoning_status"] = "error"
+                result["ai_reasoning_error"] = str(error)
+            except Exception:
+                result["ai_reasoning_status"] = "error"
+                result["ai_reasoning_error"] = (
+                    "AI reasoning provider failed unexpectedly."
+                )
 
         # Explicitly preserve the security boundary.
         result["execution_authorized"] = False

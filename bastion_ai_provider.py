@@ -47,3 +47,55 @@ class AIProvider(ABC):
         }
         """
         raise NotImplementedError
+
+
+def validate_reasoning_result(result):
+    """Validate structured reasoning returned by any AI provider."""
+    if not isinstance(result, dict):
+        raise AIProviderError("AI reasoning must be a JSON object.")
+
+    required = {
+        "summary", "reasoning", "considerations", "limitations"
+    }
+    if set(result) != required:
+        raise AIProviderError(
+            "AI reasoning contains missing or unexpected fields."
+        )
+
+    summary = result["summary"]
+    reasoning = result["reasoning"]
+
+    if not isinstance(summary, str) or not summary.strip():
+        raise AIProviderError("AI reasoning summary is invalid.")
+    if len(summary) > 1000:
+        raise AIProviderError("AI reasoning summary is oversized.")
+
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        raise AIProviderError("AI reasoning explanation is invalid.")
+    if len(reasoning) > 4000:
+        raise AIProviderError("AI reasoning explanation is oversized.")
+
+    total = len(summary) + len(reasoning)
+
+    for field in ("considerations", "limitations"):
+        items = result[field]
+        if not isinstance(items, list) or len(items) > 8:
+            raise AIProviderError(
+                "AI reasoning " + field + " must be a list of at most 8 items."
+            )
+
+        for item in items:
+            if not isinstance(item, str) or not item.strip():
+                raise AIProviderError(
+                    "AI reasoning " + field + " contains an invalid item."
+                )
+            if len(item) > 500:
+                raise AIProviderError(
+                    "AI reasoning " + field + " contains an oversized item."
+                )
+            total += len(item)
+
+    if total > 9000:
+        raise AIProviderError("AI reasoning exceeds the total content limit.")
+
+    return result

@@ -1,13 +1,15 @@
-import copy
 """
 BASTION AI
 Intelligence-to-Execution Orchestration
 Phase 4.4
 """
 
+import copy
+
 from bastion_intelligence import DecisionIntelligence
 from bastion_planner import DecisionPlanner
 from bastion_executor import ControlledExecutor
+from bastion_ai_provider import AIProviderError, validate_reasoning_result
 
 
 class BastionOrchestrator:
@@ -35,19 +37,26 @@ class BastionOrchestrator:
             }
 
         plan_ai_reasoning = None
+        plan_ai_error = None
 
         if self.ai_provider is not None:
-            plan_ai_reasoning = self.ai_provider.generate_reasoning(
-                objective=plan["objective"],
-                category=plan["category"],
-                options=copy.deepcopy(plan["steps"]),
-                evaluation=copy.deepcopy(plan),
-                historical_context={
-                    "source": "deterministic_security_plan",
-                    "memory_used": False,
-                    "relevant_experiences": []
-                }
-            )
+            try:
+                candidate = self.ai_provider.generate_reasoning(
+                    objective=plan["objective"],
+                    category=plan["category"],
+                    options=copy.deepcopy(plan["steps"]),
+                    evaluation=copy.deepcopy(plan),
+                    historical_context={
+                        "source": "deterministic_security_plan",
+                        "memory_used": False,
+                        "relevant_experiences": []
+                    }
+                )
+                plan_ai_reasoning = validate_reasoning_result(candidate)
+            except AIProviderError as error:
+                plan_ai_error = str(error)
+            except Exception:
+                plan_ai_error = "AI reasoning provider failed unexpectedly."
 
         decision = self.intelligence.decide(
             category=plan["category"],
@@ -70,6 +79,14 @@ class BastionOrchestrator:
 
         if plan_ai_reasoning is not None:
             result["plan_ai_reasoning"] = plan_ai_reasoning
+            result["plan_ai_reasoning_status"] = "success"
+        elif self.ai_provider is not None:
+            result["plan_ai_reasoning_status"] = "error"
+            result["plan_ai_reasoning_error"] = plan_ai_error
+
+        # AI output can never authorize execution.
+        result["execution_authorized"] = False
+        plan["execution_authorized"] = False
 
         return result
 
