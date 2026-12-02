@@ -4,3 +4,4 @@ bastion_memory.json
 __pycache__/
 *.pyc
 bastion_experiences.json
+*.audit.json*

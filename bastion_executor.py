@@ -6,6 +6,8 @@ Phase 4.2
 """
 
 import hashlib
+import json
+import os
 import secrets
 import time
 from pathlib import Path
@@ -26,13 +28,21 @@ class ControlledExecutor:
 
     WRITE_TOOLS = {"create_file", "write_file"}
 
-    def __init__(self, workspace="bastion_workspace"):
+    def __init__(self, workspace="bastion_workspace", audit_file=None):
         self.workspace = Path(workspace).resolve()
         self.workspace.mkdir(parents=True, exist_ok=True)
 
         self.pending_requests = {}
         self.approval_tokens = {}
-        self.audit_log = []
+
+        self.audit_file = (
+            Path(audit_file).resolve()
+            if audit_file is not None
+            else self.workspace.parent / f"{self.workspace.name}.audit.json"
+        )
+        self.audit_file.parent.mkdir(parents=True, exist_ok=True)
+
+        self.audit_log = self._load_audit_log()
 
     def validate_tool(self, tool):
         if not isinstance(tool, str) or not tool.strip():
@@ -70,16 +80,107 @@ class ControlledExecutor:
             payload.encode("utf-8")
         ).hexdigest()
 
+    def _audit_digest(self, entry):
+        payload = {
+            key: value
+            for key, value in entry.items()
+            if key != "entry_hash"
+        }
+
+        encoded = json.dumps(
+            payload,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False
+        )
+
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+    def verify_audit_log(self):
+        previous_hash = "0" * 64
+
+        for entry in self.audit_log:
+            if entry.get("previous_hash") != previous_hash:
+                return False
+
+            if entry.get("entry_hash") != self._audit_digest(entry):
+                return False
+
+            previous_hash = entry["entry_hash"]
+
+        return True
+
+    def _load_audit_log(self):
+        if not self.audit_file.exists():
+            return []
+
+        try:
+            with self.audit_file.open("r", encoding="utf-8") as file:
+                records = json.load(file)
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError("Audit ledger cannot be loaded safely.") from error
+
+        if not isinstance(records, list):
+            raise RuntimeError("Audit ledger has an invalid format.")
+
+        previous_hash = "0" * 64
+
+        for entry in records:
+            if not isinstance(entry, dict):
+                raise RuntimeError("Audit ledger contains an invalid record.")
+
+            if entry.get("previous_hash") != previous_hash:
+                raise RuntimeError("Audit ledger integrity check failed.")
+
+            if entry.get("entry_hash") != self._audit_digest(entry):
+                raise RuntimeError("Audit ledger integrity check failed.")
+
+            previous_hash = entry["entry_hash"]
+
+        return records
+
+    def _persist_audit_log(self):
+        temporary_file = self.audit_file.with_suffix(
+            self.audit_file.suffix + ".tmp"
+        )
+
+        try:
+            with temporary_file.open("w", encoding="utf-8") as file:
+                json.dump(self.audit_log, file, indent=2, ensure_ascii=False)
+                file.flush()
+                os.fsync(file.fileno())
+
+            os.replace(temporary_file, self.audit_file)
+
+        finally:
+            if temporary_file.exists():
+                temporary_file.unlink()
+
     def record_audit(self, tool, filename, status, details):
+        previous_hash = (
+            self.audit_log[-1]["entry_hash"]
+            if self.audit_log
+            else "0" * 64
+        )
+
         entry = {
             "tool": tool,
             "filename": filename,
             "status": status,
             "details": details,
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
+            "previous_hash": previous_hash
         }
 
+        entry["entry_hash"] = self._audit_digest(entry)
         self.audit_log.append(entry)
+
+        try:
+            self._persist_audit_log()
+        except Exception:
+            self.audit_log.pop()
+            raise
+
         return entry
 
     def request_approval(self, tool, filename, content):

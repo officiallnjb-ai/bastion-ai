@@ -10,9 +10,11 @@ class TestControlledExecutor(unittest.TestCase):
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.workspace = Path(self.temp_dir.name)
+        self.workspace = Path(self.temp_dir.name) / "workspace"
+        self.audit_file = Path(self.temp_dir.name) / "audit.json"
         self.executor = ControlledExecutor(
-            workspace=self.workspace
+            workspace=self.workspace,
+            audit_file=self.audit_file
         )
 
     def tearDown(self):
@@ -173,6 +175,67 @@ class TestControlledExecutor(unittest.TestCase):
         self.assertEqual(audit[1]["status"], "approved")
         self.assertEqual(audit[2]["status"], "executed")
         self.assertEqual(audit[3]["status"], "verified")
+
+
+
+    def test_audit_log_persists_after_restart(self):
+        self.executor.record_audit(
+            "read_file", "sample.txt", "executed", "Test record"
+        )
+
+        restarted = ControlledExecutor(
+            workspace=self.workspace,
+            audit_file=self.audit_file
+        )
+
+        self.assertEqual(len(restarted.get_audit_log()), 1)
+        self.assertTrue(restarted.verify_audit_log())
+
+    def test_audit_log_detects_modified_record(self):
+        self.executor.record_audit(
+            "read_file", "sample.txt", "executed", "Original details"
+        )
+
+        import json
+        records = json.loads(self.audit_file.read_text(encoding="utf-8"))
+        records[0]["details"] = "Modified details"
+        self.audit_file.write_text(json.dumps(records), encoding="utf-8")
+
+        with self.assertRaises(RuntimeError):
+            ControlledExecutor(
+                workspace=self.workspace,
+                audit_file=self.audit_file
+            )
+
+    def test_audit_log_detects_deleted_record(self):
+        self.executor.record_audit(
+            "read_file", "first.txt", "executed", "First"
+        )
+        self.executor.record_audit(
+            "read_file", "second.txt", "executed", "Second"
+        )
+
+        import json
+        records = json.loads(self.audit_file.read_text(encoding="utf-8"))
+        records.pop(0)
+        self.audit_file.write_text(json.dumps(records), encoding="utf-8")
+
+        with self.assertRaises(RuntimeError):
+            ControlledExecutor(
+                workspace=self.workspace,
+                audit_file=self.audit_file
+            )
+
+    def test_audit_records_are_hash_linked(self):
+        first = self.executor.record_audit(
+            "read_file", "first.txt", "executed", "First"
+        )
+        second = self.executor.record_audit(
+            "read_file", "second.txt", "executed", "Second"
+        )
+
+        self.assertEqual(second["previous_hash"], first["entry_hash"])
+        self.assertTrue(self.executor.verify_audit_log())
 
 
 if __name__ == "__main__":
