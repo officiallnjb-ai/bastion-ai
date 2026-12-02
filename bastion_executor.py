@@ -221,7 +221,18 @@ class ControlledExecutor:
             "expires_in_seconds": self.APPROVAL_TTL
         }
 
-    def approve_request(self, request_id):
+    def approve_request(self, request_id, approver_id):
+        if (
+            not isinstance(approver_id, str)
+            or not approver_id.strip()
+            or len(approver_id.strip()) > 128
+            or any(ord(char) < 32 for char in approver_id)
+        ):
+            raise ValueError(
+                "A valid approver ID of 1-128 characters is required."
+            )
+
+        approver_id = approver_id.strip()
         request = self.pending_requests.get(request_id)
 
         if request is None:
@@ -237,6 +248,7 @@ class ControlledExecutor:
 
         self.approval_tokens[token] = {
             "fingerprint": request["fingerprint"],
+            "approver_id": approver_id,
             "expires_at": time.time() + self.APPROVAL_TTL
         }
 
@@ -244,7 +256,7 @@ class ControlledExecutor:
             request["tool"],
             request["filename"],
             "approved",
-            "One-time approval token issued."
+            f"One-time approval token issued. Approver ID: {approver_id}."
         )
 
         return token
@@ -311,6 +323,8 @@ class ControlledExecutor:
                     "Approval does not match this operation."
                 )
 
+            approver_id = approval["approver_id"]
+
             # Consume token before performing the operation.
             del self.approval_tokens[approval_token]
 
@@ -329,7 +343,7 @@ class ControlledExecutor:
                 if actual_content != content:
                     self.record_audit(
                         tool, filename, "failed",
-                        "Written content did not match intended content."
+                        f"Written content did not match intended content. Approver ID: {approver_id}."
                     )
                     return {
                         "success": False,
@@ -338,12 +352,12 @@ class ControlledExecutor:
 
                 self.record_audit(
                     tool, filename, "executed",
-                    "Approved operation completed."
+                    f"Approved operation completed. Approver ID: {approver_id}."
                 )
 
                 self.record_audit(
                     tool, filename, "verified",
-                    "Written content independently verified."
+                    f"Written content independently verified. Approver ID: {approver_id}."
                 )
 
                 return {
@@ -354,7 +368,7 @@ class ControlledExecutor:
             except Exception as error:
                 self.record_audit(
                     tool, filename, "failed",
-                    str(error)
+                    f"{error} Approver ID: {approver_id}."
                 )
                 return {
                     "success": False,

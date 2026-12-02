@@ -25,7 +25,8 @@ class TestControlledExecutor(unittest.TestCase):
             tool, filename, content
         )
         return self.executor.approve_request(
-            request["request_id"]
+            request["request_id"],
+            approver_id="test-operator"
         )
 
     def test_rejects_unknown_tool(self):
@@ -121,7 +122,7 @@ class TestControlledExecutor(unittest.TestCase):
 
     def test_rejects_unknown_approval_request(self):
         with self.assertRaises(ValueError):
-            self.executor.approve_request("invalid-request")
+            self.executor.approve_request("invalid-request", "test-operator")
 
     def test_pending_request_id_is_not_approval_token(self):
         request = self.executor.request_approval(
@@ -134,6 +135,32 @@ class TestControlledExecutor(unittest.TestCase):
                 approval_token=request["request_id"]
             )
 
+
+    def test_approval_requires_valid_approver_id(self):
+        request = self.executor.request_approval(
+            "create_file", "identity.txt", "Identity test"
+        )
+
+        with self.assertRaises(ValueError):
+            self.executor.approve_request(request["request_id"], "")
+
+        self.assertIn(request["request_id"], self.executor.pending_requests)
+
+    def test_approver_identity_is_recorded_in_audit(self):
+        token = self.get_token(
+            "create_file", "identity.txt", "Identity test"
+        )
+
+        self.executor.execute(
+            "create_file", "identity.txt",
+            content="Identity test", approval_token=token
+        )
+
+        audit = self.executor.get_audit_log()
+        self.assertIn("test-operator", audit[1]["details"])
+        self.assertIn("test-operator", audit[2]["details"])
+        self.assertIn("test-operator", audit[3]["details"])
+
     def test_can_reject_request(self):
         request = self.executor.request_approval(
             "create_file", "test.txt", "Hello"
@@ -142,7 +169,7 @@ class TestControlledExecutor(unittest.TestCase):
         self.assertTrue(result)
 
         with self.assertRaises(ValueError):
-            self.executor.approve_request(request["request_id"])
+            self.executor.approve_request(request["request_id"], "test-operator")
 
     def test_rejects_approval_for_read_operation(self):
         with self.assertRaises(PermissionError):

@@ -85,9 +85,7 @@ class TestBastionOrchestrator(unittest.TestCase):
             "Security assessment"
         )
 
-        result = self.system.approve_action(
-            request["request_id"]
-        )
+        result = self.system.approve_action(request["request_id"], approver_id="test-operator")
 
         self.assertTrue(result["success"])
         self.assertEqual(result["status"], "verified")
@@ -96,6 +94,19 @@ class TestBastionOrchestrator(unittest.TestCase):
                 encoding="utf-8"
             ),
             "Security assessment"
+        )
+
+
+    def test_approval_requires_approver_id(self):
+        request = self.system.request_action(
+            "create_file", "missing-id.txt", "Must not execute"
+        )
+
+        with self.assertRaises(TypeError):
+            self.system.approve_action(request["request_id"])
+
+        self.assertFalse(
+            (self.workspace / "missing-id.txt").exists()
         )
 
     def test_rejected_action_cannot_be_approved(self):
@@ -110,7 +121,7 @@ class TestBastionOrchestrator(unittest.TestCase):
         )
 
         with self.assertRaises(ValueError):
-            self.system.approve_action(request["request_id"])
+            self.system.approve_action(request["request_id"], approver_id="test-operator")
 
         self.assertFalse(
             (self.workspace / "blocked.txt").exists()
@@ -118,7 +129,7 @@ class TestBastionOrchestrator(unittest.TestCase):
 
     def test_unknown_action_cannot_be_approved(self):
         with self.assertRaises(ValueError):
-            self.system.approve_action("unknown-request")
+            self.system.approve_action("unknown-request", approver_id="test-operator")
 
     def test_read_operation_cannot_use_write_approval(self):
         with self.assertRaises(PermissionError):
@@ -135,10 +146,10 @@ class TestBastionOrchestrator(unittest.TestCase):
             "One-time operation"
         )
 
-        self.system.approve_action(request["request_id"])
+        self.system.approve_action(request["request_id"], approver_id="test-operator")
 
         with self.assertRaises(ValueError):
-            self.system.approve_action(request["request_id"])
+            self.system.approve_action(request["request_id"], approver_id="test-operator")
 
 
 if __name__ == "__main__":

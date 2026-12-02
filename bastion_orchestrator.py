@@ -69,9 +69,8 @@ class BastionOrchestrator:
 
         return request
 
-    def approve_action(self, request_id):
+    def approve_action(self, request_id, approver_id):
         """Explicitly approve and execute a previously requested action."""
-
         action = self.pending_actions.get(request_id)
 
         if action is None:
@@ -79,7 +78,10 @@ class BastionOrchestrator:
                 "Action was not submitted through this orchestrator."
             )
 
-        token = self.executor.approve_request(request_id)
+        token = self.executor.approve_request(
+            request_id,
+            approver_id=approver_id
+        )
 
         # Remove the action before execution to prevent repeat approval.
         del self.pending_actions[request_id]
