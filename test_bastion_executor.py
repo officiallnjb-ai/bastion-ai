@@ -292,6 +292,98 @@ class TestControlledExecutor(unittest.TestCase):
         self.assertTrue(self.executor.verify_audit_log())
 
 
+    def test_expired_approval_request_is_removed(self):
+        with patch("bastion_executor.time.time", return_value=1000):
+            request = self.executor.request_approval(
+                "create_file", "expired.txt", "content"
+            )
+
+        with patch(
+            "bastion_executor.time.time",
+            return_value=1000 + self.executor.APPROVAL_TTL
+        ):
+            with self.assertRaises(PermissionError):
+                self.executor.approve_request(
+                    request["request_id"], "test-operator"
+                )
+
+        self.assertNotIn(
+            request["request_id"], self.executor.pending_requests
+        )
+
+    def test_expired_approval_token_cannot_execute(self):
+        with patch("bastion_executor.time.time", return_value=1000):
+            token = self.get_token(
+                "create_file", "expired-token.txt", "content"
+            )
+
+        with patch(
+            "bastion_executor.time.time",
+            return_value=1000 + self.executor.APPROVAL_TTL
+        ):
+            with self.assertRaises(PermissionError):
+                self.executor.execute(
+                    "create_file",
+                    "expired-token.txt",
+                    "content",
+                    token
+                )
+
+        self.assertNotIn(token, self.executor.approval_tokens)
+        self.assertFalse(
+            (self.workspace / "expired-token.txt").exists()
+        )
+
+    def test_audit_failure_does_not_leave_pending_request(self):
+        with patch.object(
+            self.executor,
+            "_persist_audit_log",
+            side_effect=OSError("Audit storage unavailable.")
+        ):
+            with self.assertRaises(OSError):
+                self.executor.request_approval(
+                    "create_file", "audit-fail.txt", "content"
+                )
+
+        self.assertEqual(self.executor.pending_requests, {})
+
+    def test_audit_failure_does_not_issue_approval_token(self):
+        request = self.executor.request_approval(
+            "create_file", "approval-audit-fail.txt", "content"
+        )
+
+        with patch.object(
+            self.executor,
+            "_persist_audit_log",
+            side_effect=OSError("Audit storage unavailable.")
+        ):
+            with self.assertRaises(OSError):
+                self.executor.approve_request(
+                    request["request_id"], "test-operator"
+                )
+
+        self.assertEqual(self.executor.approval_tokens, {})
+        self.assertIn(
+            request["request_id"], self.executor.pending_requests
+        )
+
+    def test_audit_failure_preserves_pending_rejection(self):
+        request = self.executor.request_approval(
+            "create_file", "rejection-audit-fail.txt", "content"
+        )
+
+        with patch.object(
+            self.executor,
+            "_persist_audit_log",
+            side_effect=OSError("Audit storage unavailable.")
+        ):
+            with self.assertRaises(OSError):
+                self.executor.reject_request(request["request_id"])
+
+        self.assertIn(
+            request["request_id"], self.executor.pending_requests
+        )
+
     def test_recovery_advice_for_existing_file(self):
         advice = self.executor.get_recovery_advice(
             FileExistsError("File already exists.")

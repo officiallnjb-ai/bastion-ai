@@ -208,23 +208,24 @@ class ControlledExecutor:
             raise ValueError("File content must be a string.")
 
         request_id = secrets.token_urlsafe(16)
-
         request = {
             "tool": tool,
             "filename": filename,
             "content": content,
-            "fingerprint": self.fingerprint(
-                tool, filename, content
-            ),
+            "fingerprint": self.fingerprint(tool, filename, content),
             "expires_at": time.time() + self.APPROVAL_TTL
         }
 
         self.pending_requests[request_id] = request
 
-        self.record_audit(
-            tool, filename, "pending_approval",
-            "Approval request created."
-        )
+        try:
+            self.record_audit(
+                tool, filename, "pending_approval",
+                "Approval request created."
+            )
+        except Exception:
+            self.pending_requests.pop(request_id, None)
+            raise
 
         return {
             "request_id": request_id,
@@ -254,7 +255,6 @@ class ControlledExecutor:
             raise PermissionError("Approval request has expired.")
 
         del self.pending_requests[request_id]
-
         token = secrets.token_urlsafe(32)
 
         self.approval_tokens[token] = {
@@ -263,12 +263,17 @@ class ControlledExecutor:
             "expires_at": time.time() + self.APPROVAL_TTL
         }
 
-        self.record_audit(
-            request["tool"],
-            request["filename"],
-            "approved",
-            f"One-time approval token issued. Approver ID: {approver_id}."
-        )
+        try:
+            self.record_audit(
+                request["tool"],
+                request["filename"],
+                "approved",
+                f"One-time approval token issued. Approver ID: {approver_id}."
+            )
+        except Exception:
+            self.approval_tokens.pop(token, None)
+            self.pending_requests[request_id] = request
+            raise
 
         return token
 
@@ -278,12 +283,16 @@ class ControlledExecutor:
         if request is None:
             raise ValueError("Approval request does not exist.")
 
-        self.record_audit(
-            request["tool"],
-            request["filename"],
-            "rejected",
-            "Approval request rejected."
-        )
+        try:
+            self.record_audit(
+                request["tool"],
+                request["filename"],
+                "rejected",
+                "Approval request rejected."
+            )
+        except Exception:
+            self.pending_requests[request_id] = request
+            raise
 
         return True
 
