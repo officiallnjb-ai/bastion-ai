@@ -29,14 +29,30 @@ class DecisionPlanner:
 
         self.categories = {
             "cybersecurity": [
-                "security", "cyber", "computer",
-                "network", "malware", "virus",
-                "firewall", "system protection"
+                "cybersecurity", "computer security",
+                "network security", "information security",
+                "system security", "security files",
+                "security protections", "security controls",
+                "malware", "virus", "firewall",
+                "system protection", "cyber attack",
+                "data breach"
             ],
             "account_recovery": [
                 "recover account", "compromised account",
                 "hacked account", "account recovery",
                 "stolen account", "account hacked"
+            ],
+            "computer_troubleshooting": [
+                "computer", "pc", "laptop", "desktop",
+                "slow computer", "slow pc", "slow laptop",
+                "computer problem", "computer issue",
+                "computer troubleshooting"
+            ],
+            "mathematics": [
+                "calculate", "calculation", "equation",
+                "mathematics", "maths", "solve",
+                "gross profit", "total revenue",
+                "percentage", "multiply", "divided by"
             ],
             "business": [
                 "business", "company", "sales",
@@ -60,6 +76,22 @@ class DecisionPlanner:
                 "Use the provider's official recovery process",
                 "Reset credentials and revoke unknown sessions",
                 "Enable additional authentication and verify access"
+            ],
+
+            "computer_troubleshooting": [
+                "Identify the affected device and document its symptoms",
+                "Check resource usage, storage and recent system changes",
+                "Investigate software, startup processes and hardware causes",
+                "Compare safe corrective actions and their likely costs",
+                "Apply an approved solution and verify system performance"
+            ],
+
+            "mathematics": [
+                "Identify the mathematical quantities and known values",
+                "Select the appropriate mathematical operations",
+                "Calculate the result carefully",
+                "Verify the calculation and units",
+                "Explain the result in the context of the question"
             ],
 
             "business": [
@@ -88,10 +120,15 @@ class DecisionPlanner:
     def classify_goal(self, goal):
         text = goal.lower()
 
-        # Check account recovery before cybersecurity
-        for category in ["account_recovery",
-                         "cybersecurity", "business"]:
-
+        # Specific security and recovery intents take priority.
+        # General computer references must not imply cybersecurity.
+        for category in [
+            "account_recovery",
+            "cybersecurity",
+            "mathematics",
+            "computer_troubleshooting",
+            "business"
+        ]:
             keywords = self.categories[category]
 
             if any(word in text for word in keywords):

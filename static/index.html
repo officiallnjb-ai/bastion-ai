@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d18">
+<title>BASTION AI | ZIK Command Center</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><span>Z</span><small>IK</small></div>
+      <div><strong>BASTION</strong><small>ARTIFICIAL INTELLIGENCE</small></div>
+    </div>
+    <div class="side-label">COMMAND CENTER</div>
+    <a class="nav active" href="#overview">◈ <span>Overview</span></a>
+    <a class="nav" href="#assessment">⌕ <span>Intelligence</span></a>
+    <a class="nav" href="#execution">⬡ <span>Controlled execution</span></a>
+    <a class="nav" href="#audit">▤ <span>Audit ledger</span></a>
+    <div class="sidebar-bottom">
+      <div class="security-indicator"><i></i> SECURITY ACTIVE</div>
+      <small>BASTION AI · VERSION 0.1.0</small>
+      <small class="muted">ZIK COMMAND INTERFACE</small>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">ZIK / SECURITY INTELLIGENCE SYSTEM</div>
+        <h1>Command Center</h1>
+      </div>
+      <div class="top-status"><i></i><span id="system-status">CONNECTING</span></div>
+    </header>
+
+    <section id="overview" class="welcome">
+      <div>
+        <div class="eyebrow blue">BASTION INTELLIGENCE PLATFORM</div>
+        <h2>Think securely.<br><span>Act deliberately.</span></h2>
+        <p>Intelligent security assessment, adaptive decision support and human-controlled execution.</p>
+      </div>
+      <div class="shield-art">
+        <div class="shield">Z<span>IK</span></div>
+        <small>SECURE · ASSESS · DECIDE · ACT</small>
+      </div>
+    </section>
+
+    <section class="metrics">
+      <div class="metric"><small>CORE ENGINE</small><strong class="green">OPERATIONAL</strong><span>Deterministic intelligence</span></div>
+      <div class="metric"><small>AI REASONING</small><strong id="ai-mode">CHECKING</strong><span>Supplementary analysis</span></div>
+      <div class="metric"><small>EXECUTION POLICY</small><strong class="blue-text">HUMAN APPROVAL</strong><span>No automatic execution</span></div>
+      <div class="metric"><small>AUDIT INTEGRITY</small><strong id="audit-status">CHECKING</strong><span>Hash-chain verification</span></div>
+    </section>
+
+    <section id="assessment" class="panel">
+      <div class="section-heading">
+        <div><div class="eyebrow">01 / INTELLIGENCE ENGINE</div><h2>Security assessment</h2></div>
+        <span class="tag">LIVE ENGINE</span>
+      </div>
+      <label for="objective">Describe the problem you're facing</label>
+      <textarea id="objective" maxlength="1500"
+        placeholder="Example: My computer is not going past the booting phase. It displays the manufacturer's logo and keeps restarting."></textarea>
+
+      <div class="alternatives-heading">
+        <strong>AUTONOMOUS DECISION ANALYSIS</strong>
+        <small>BASTION will generate and evaluate possible solutions automatically.</small>
+      </div>
+      <button id="assess-btn" class="primary">RUN SECURITY ASSESSMENT <span>→</span></button>
+      <div id="assessment-message" class="message"></div>
+      <div id="assessment-results" class="results hidden">
+        <div class="result-top">
+          <div><small>DETECTED CATEGORY</small><strong id="category">—</strong></div>
+          <div><small>RISK LEVEL</small><strong id="risk-level">—</strong></div>
+          <div><small>EXECUTION AUTHORITY</small><strong class="green">NOT GRANTED</strong></div>
+        </div>
+        <h3>Recommended strategy</h3>
+        <p id="recommendation"></p>
+        <h3>Problem understanding</h3>
+        <p id="problem-summary"></p>
+        <div class="reasoning-box">
+          <div class="eyebrow blue">NATURAL-LANGUAGE AI RESPONSE</div>
+          <small id="natural-language-status"></small>
+          <p id="natural-language-answer"></p>
+          <strong>Suggested steps</strong>
+          <ol id="natural-language-steps"></ol>
+          <strong>Alternative approaches</strong>
+          <div id="natural-language-alternatives"></div>
+          <strong>Clarifying questions</strong>
+          <ul id="natural-language-questions"></ul>
+          <small id="natural-language-limitations"></small>
+        </div>
+        <h3>Generated solutions</h3>
+        <div id="generated-solutions"></div>
+        <h3>Questions that need your attention</h3>
+        <ul id="follow-up-questions"></ul>
+        <h3>Decision ranking</h3>
+        <div id="ranking"></div>
+        <h3>Security plan</h3>
+        <ol id="plan-steps"></ol>
+        <div class="reasoning-box">
+          <div class="eyebrow blue">AI REASONING</div>
+          <strong id="ai-summary">—</strong>
+          <p id="ai-reasoning"></p>
+          <small id="ai-disclaimer"></small>
+        </div>
+        <div class="memory-line" id="memory-info"></div>
+      </div>
+    </section>
+
+    <section id="execution" class="panel">
+      <div class="section-heading">
+        <div><div class="eyebrow">02 / CONTROLLED EXECUTION</div><h2>Action authorization</h2></div>
+        <span class="tag warning">APPROVAL REQUIRED</span>
+      </div>
+      <p class="muted">Submit a file creation request inside BASTION's isolated demo workspace. Nothing is written until an approver explicitly authorizes it.</p>
+      <div class="action-form">
+        <label>Filename<input id="filename" value="security-report.txt" maxlength="64"></label>
+        <label>File content<textarea id="file-content" maxlength="4000">BASTION AI security demonstration.
+Execution requires human authorization.
+</textarea></label>
+      </div>
+      <button id="request-btn" class="secondary">SUBMIT ACTION FOR APPROVAL →</button>
+      <div id="action-message" class="message"></div>
+      <div id="pending-action" class="pending hidden">
+        <div class="pending-head"><strong>AWAITING HUMAN AUTHORIZATION</strong><span class="tag warning">PENDING</span></div>
+        <p id="pending-description"></p>
+        <label>Approver identification<input id="approver-id" maxlength="128" placeholder="Enter approver ID"></label>
+        <div class="approval-buttons">
+          <button id="approve-btn" class="approve">APPROVE & EXECUTE</button>
+          <button id="reject-btn" class="reject">REJECT ACTION</button>
+        </div>
+      </div>
+      <div id="execution-result" class="message"></div>
+    </section>
+
+    <section id="audit" class="panel">
+      <div class="section-heading">
+        <div><div class="eyebrow">03 / ACCOUNTABILITY</div><h2>Audit ledger</h2></div>
+        <button id="refresh-audit" class="small-button">↻ REFRESH</button>
+      </div>
+      <div id="audit-list" class="audit-list"><p class="muted">Loading audit history...</p></div>
+    </section>
+
+    <footer>BASTION AI <span>·</span> ZIK COMMAND CENTER <span>·</span> SECURE BY DESIGN</footer>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

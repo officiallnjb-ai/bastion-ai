@@ -49,6 +49,16 @@ class AIProvider(ABC):
         raise NotImplementedError
 
 
+
+    def understand_and_solve(self, *, objective):
+        """Understand and answer a natural-language request.
+
+        Providers that do not implement this capability fail safely.
+        """
+        raise AIProviderError(
+            "This AI provider does not support natural-language understanding."
+        )
+
 def validate_reasoning_result(result):
     """Validate structured reasoning returned by any AI provider."""
     if not isinstance(result, dict):
