@@ -46,6 +46,9 @@ async function refreshHealth() {
     $("system-status").textContent = "SYSTEM ONLINE";
     $("ai-mode").textContent = data.ai_mode.toUpperCase();
     $("ai-mode").className = data.ai_mode === "live" ? "green" : "";
+    const actionPanel = $("request-btn").closest(".panel");
+    actionPanel.style.display = data.public_demo ? "none" : "";
+    $("audit").style.display = data.public_demo ? "none" : "";
     await refreshAudit();
   } catch {
     $("system-status").textContent = "CONNECTION ERROR";

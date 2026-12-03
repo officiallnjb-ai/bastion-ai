@@ -99,6 +99,39 @@ class TestBastionWeb(unittest.TestCase):
         self.assertTrue(response.json["chain_valid"])
 
 
+    def test_public_demo_blocks_privileged_endpoints_and_audit(self):
+        public_app = create_app({
+            "TESTING": True,
+            "BASTION_DATA_DIR": str(Path(self.temp.name) / "public-demo"),
+            "BASTION_PUBLIC_DEMO": True
+        })
+        client = public_app.test_client()
+
+        health = client.get("/api/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertTrue(health.json["public_demo"])
+        self.assertEqual(
+            health.json["execution_policy"],
+            "disabled_public_demo"
+        )
+
+        action = client.post("/api/actions", json={
+            "filename": "public.txt",
+            "content": "Must not be created"
+        })
+        approval = client.post(
+            "/api/actions/fake-request/approve",
+            json={"approver_id": "invented-reviewer"}
+        )
+        rejection = client.post("/api/actions/fake-request/reject")
+        audit = client.get("/api/audit")
+
+        self.assertEqual(action.status_code, 403)
+        self.assertEqual(approval.status_code, 403)
+        self.assertEqual(rejection.status_code, 403)
+        self.assertEqual(audit.status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main()
 

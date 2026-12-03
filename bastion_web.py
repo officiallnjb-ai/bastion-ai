@@ -106,6 +106,19 @@ def build_system(root):
 def create_app(test_config=None):
     app = Flask(__name__, static_folder="static")
     app.config.update(test_config or {})
+    if "BASTION_PUBLIC_DEMO" not in app.config:
+        app.config["BASTION_PUBLIC_DEMO"] = (
+            os.getenv("BASTION_PUBLIC_DEMO", "false").strip().lower()
+            in ("1", "true", "yes", "on")
+        )
+
+    def public_demo_blocked():
+        if app.config["BASTION_PUBLIC_DEMO"]:
+            return jsonify({
+                "success": False,
+                "error": "Privileged actions are disabled in the public demonstration."
+            }), 403
+        return None
 
     root = app.config.get("BASTION_DATA_DIR")
     if root is None:
@@ -127,8 +140,9 @@ def create_app(test_config=None):
             "success": True,
             "system": "BASTION AI",
             "ai_mode": ai_mode,
-            "execution_policy": "human_approval_required",
-            "allowed_demo_operation": "create_file"
+            "execution_policy": ("disabled_public_demo" if app.config["BASTION_PUBLIC_DEMO"] else "human_approval_required"),
+            "public_demo": app.config["BASTION_PUBLIC_DEMO"],
+            "allowed_demo_operation": ("none" if app.config["BASTION_PUBLIC_DEMO"] else "create_file")
         })
 
     @app.post("/api/assess")
@@ -230,6 +244,9 @@ def create_app(test_config=None):
 
     @app.post("/api/actions")
     def request_action():
+        blocked = public_demo_blocked()
+        if blocked is not None:
+            return blocked
         data = request.get_json(silent=True) or {}
         filename = data.get("filename")
         content = data.get("content")
@@ -262,6 +279,9 @@ def create_app(test_config=None):
 
     @app.post("/api/actions/<request_id>/approve")
     def approve_action(request_id):
+        blocked = public_demo_blocked()
+        if blocked is not None:
+            return blocked
         data = request.get_json(silent=True) or {}
         approver_id = data.get("approver_id")
 
@@ -276,6 +296,9 @@ def create_app(test_config=None):
 
     @app.post("/api/actions/<request_id>/reject")
     def reject_action(request_id):
+        blocked = public_demo_blocked()
+        if blocked is not None:
+            return blocked
         try:
             result = system.reject_action(request_id)
             return jsonify({"success": True, "result": result})
@@ -287,6 +310,9 @@ def create_app(test_config=None):
 
     @app.get("/api/audit")
     def audit():
+        blocked = public_demo_blocked()
+        if blocked is not None:
+            return blocked
         return jsonify({
             "success": True,
             "entries": executor.get_audit_log(),
