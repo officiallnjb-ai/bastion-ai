@@ -46,6 +46,50 @@ class TestNaturalLanguageContract(unittest.TestCase):
             result
         )
 
+    def test_prompt_encourages_understanding_short_everyday_questions(self):
+        prompt = build_reasoning_prompt("How to cook pasta?")
+        self.assertIn("short, informal", prompt)
+        self.assertIn("Do not demand extra", prompt)
+        self.assertIn("beginner-friendly", prompt)
+
+    def test_malformed_optional_questions_do_not_destroy_answer(self):
+        result = self.valid_response()
+        result["clarifying_questions"] = [
+            "Would you like another example?",
+            {"question": "Invalid format"},
+            "",
+            123,
+        ]
+
+        validated = validate_natural_language_response(result)
+
+        self.assertEqual(
+            validated["clarifying_questions"],
+            ["Would you like another example?"]
+        )
+        self.assertEqual(validated["answer"], "Here is a useful answer.")
+
+    def test_malformed_optional_limitations_are_discarded(self):
+        result = self.valid_response()
+        result["limitations"] = [
+            "Results may vary.",
+            {"detail": "Invalid format"},
+        ]
+
+        validated = validate_natural_language_response(result)
+
+        self.assertEqual(validated["limitations"], ["Results may vary."])
+
+    def test_non_list_optional_sections_become_empty_lists(self):
+        result = self.valid_response()
+        result["clarifying_questions"] = "Not a valid list"
+        result["limitations"] = None
+
+        validated = validate_natural_language_response(result)
+
+        self.assertEqual(validated["clarifying_questions"], [])
+        self.assertEqual(validated["limitations"], [])
+
     def test_unknown_intent_is_rejected(self):
         result = self.valid_response()
         result["intent"] = "execute_everything"
